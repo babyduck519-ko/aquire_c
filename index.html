@@ -1,0 +1,615 @@
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Acquire Helper v2.0c</title>
+  <style>
+    html, body {
+       -webkit-user-select: none; /* 크롬, 사파리 */
+       -moz-user-select: none;    /* 파이어폭스 */
+       -ms-user-select: none;     /* IE/Edge */
+       user-select: none;         /* 표준 */
+     }
+    th { font-size:xx-large; }
+    td {
+      font-size:xx-large;
+      text-align:center;
+      vertical-align: middle;
+    }
+    td, th {
+      border:2px solid black;
+    }
+    button {
+      font-size:x-large;
+    }
+    img { vertical-align: middle; }
+    .status { font-size:4vh }
+    .remainStock {
+      font-size:x-large;
+      font-weight:bold;
+    }
+    .outlined
+    {
+      text-shadow:
+        2px 2px 3px white,
+        -2px -2px 3px white,
+        2px -2px 3px white,
+        -2px 2px 3px white;
+    }
+    .outlined2
+    {
+      text-shadow:
+        2px 2px 3px black,
+        -2px -2px 3px black,
+        2px -2px 3px black,
+        -2px 2px 3px black;
+    }
+    .modalWindow
+    {
+      position:absolute;
+      left:5%;
+      width:90%;
+      height:50%;
+      top:15%;
+    }
+    .smallButton
+    {
+      width:5vmax;
+      height:5vmax;
+      font-size:small;
+    }
+  </style>
+  <script>
+    var isClassicMode = true;
+    var hotelNames = ["LG", "카카오", "현대", "네이버", "CU", "SK하이닉스", "삼성"];
+    var hotelColors = ["c00d3b", "e7d527", "153163", "4bbe5b", "5b2f90", "f36425", "244aa5"];
+    var currentChainSizes = new Array(hotelNames.length);
+    for( var i = 0; i < currentChainSizes.length; i++ )
+      currentChainSizes[i] = 1; // default value is 1. Other for DEBUG
+
+    var chainAdjuster = [ 0, 0, 1, 1, 1, 2, 2 ];
+    var chainSizes = [2, 3, 4, 5, 6, 11, 21, 31, 41];
+    var secondBonuses = [ 1500, 2200, 3000, 3700, 4200, 5000, 5700, 6200, 7000, 7700, 8200 ];
+    var wishList = new Array();
+    var buyableCandidateList = new Array();
+
+    function getCurrentStockValue( hotelID )
+    {
+      var stockValues = [ 0, 0, 0, 0 ];
+      var valueIndex = 0;
+      for( ; valueIndex < chainSizes.length; valueIndex++ )
+        if( currentChainSizes[hotelID] < chainSizes[valueIndex] ) break;
+      valueIndex--;
+
+      if( valueIndex >= 0 )
+      {
+        stockValues[0] = ( valueIndex + chainAdjuster[hotelID] + 2 ) * 100;
+        stockValues[1] = stockValues[0] * 10;
+        stockValues[2] = isClassicMode ? stockValues[1] / 2 : secondBonuses[valueIndex + chainAdjuster[hotelID]];
+        stockValues[3] = isClassicMode ? 0 : stockValues[1] / 2;
+      }
+      return stockValues;
+    }
+
+    function init()
+    {
+      var hotelStatus = document.getElementsByName("hotelStatus");
+      for( var i = 0; i < hotelNames.length; i++ )
+      {
+        hotelStatus[i].innerHTML = "<table style='display:inline-block;border-spacing:1vw'><tr><td style='border:none'>"
+                                + "<button style='width:10vw;height:10vh' onclick='updateSize(" + i + ", 1)'> ➕ </button> "
+                                + "<img style='max-width:12vw;max-height:6vh' src='" + i + ".png' onclick='merge(" + i + ")'/> "
+                                + "<button style='width:6vw;height:10vh' onclick='updateSize(" + i + ", -1)'> - </button> "
+                                + "</td><td style='border:none'>"
+                                + "<button onclick='touched( this.nextSibling.nextSibling, 1 );this.nextSibling.nextSibling.innerText = Math.min( 25, this.nextSibling.nextSibling.innerText-0+1 );'>+</button>"
+                                + "<br/>"
+                                + "<span name='remainStock' class='remainStock'>25</span>"
+                                + "<br/>"
+                                + "<button onclick='touched( this.previousSibling.previousSibling, 1 );this.previousSibling.previousSibling.innerText = Math.max( 0, this.previousSibling.previousSibling.innerText-1 );'>-</button>"
+                                + "</td></tr></table>"
+                                + "<div name='status' class='status'></div>";
+      }
+      toggleMode();
+    }
+
+    function toggleMode()
+    {
+      isClassicMode = !isClassicMode;
+      document.getElementById("isClassic").innerText = isClassicMode ? "클래식 모드" : "재벌가 모드";
+    }
+
+    function updateSize( hotelID, bias )
+    {
+      currentChainSizes[ hotelID ] = currentChainSizes[ hotelID ] + bias;
+      if( currentChainSizes[ hotelID ] < 1 ) currentChainSizes[ hotelID ] = 1;
+      if( bias > 0 && currentChainSizes[ hotelID ] ==2 && parseInt(document.getElementsByName("remainStock")[hotelID].innerText) > 0 )  // first chain establisher bonus
+        document.getElementsByName("remainStock")[hotelID].innerText = document.getElementsByName("remainStock")[hotelID].innerText - 1;
+
+      updateStatus( hotelID );
+    }
+
+    function updateStatus( hotelID )
+    {
+      var hotelStatus = document.getElementsByName("status");
+      var stockValues = getCurrentStockValue( hotelID );
+      if( currentChainSizes[hotelID] < 2 ) hotelStatus[hotelID].innerText = "";
+      else {
+        hotelStatus[hotelID].innerHTML = "규모[" + currentChainSizes[hotelID] + "] " +
+                                         " <strong>$" + stockValues[0] + "</strong>/주<br/>";
+        var bonusStr = "<span style='font-size:large'>💰$" + stockValues[1] + ", $" + stockValues[2];
+        if(stockValues[3] > 0 ) bonusStr += ", $" + stockValues[3];
+        bonusStr += "</span>";
+
+        hotelStatus[hotelID].innerHTML += bonusStr;
+
+        if( currentChainSizes[hotelID] > 40 )
+        {
+          hotelStatus[hotelID].innerHTML = "<span class='outlined2' style='color:#" + hotelColors[hotelID] + "'>"
+          + hotelStatus[hotelID].innerHTML + "</span>";
+        }
+        else if( currentChainSizes[hotelID] > 10 )
+        {
+          hotelStatus[hotelID].innerHTML = "<span class='outlined' style='color:#" + hotelColors[hotelID] + "'>"
+          + hotelStatus[hotelID].innerHTML + "</span>";
+        }
+        touched( hotelStatus[hotelID], 1 );
+     }
+    }
+
+    function touched( statusElem, curAlpha )
+    {
+      curAlpha = Math.max( 0, curAlpha - 0.15 );
+      statusElem.style = "background-color:rgba(128, 128, 128, " + curAlpha + ")";
+      if( curAlpha > 0 ) setTimeout( () => touched(statusElem, curAlpha), 100 );
+    }
+
+    function alertM( alertText )
+    {
+      var alertWindow = document.getElementById("alertWindow");
+      alertWindow.style.display = "inline";
+      alertWindow.querySelector("#alertText").innerHTML = alertText;
+      alertWindow.style.top = (document.documentElement.clientHeight - alertWindow.offsetHeight)/2*0.8;
+      setTimeout( function() { document.getElementById("alertWindow").style.display = 'none' }, 2000 );
+    }
+
+    function confirmM( confirmText )
+    {
+      var confirmWindow = document.getElementById("confirmWindow");
+      confirmWindow.style.display = "inline";
+      confirmWindow.querySelector("#confirmText").innerHTML = confirmText;
+      confirmWindow.style.top = (document.documentElement.clientHeight - confirmWindow.offsetHeight)/2*0.8;
+      return new Promise( (resolve, reject) => {
+          document.getElementById("confirmBtn").onclick = function() {resolve(true)}
+          document.getElementById("cancelBtn").onclick = function() {resolve(false)}
+      } );
+    }
+
+    function merge( hotelID )
+    {
+      if( currentChainSizes[hotelID] < 2 ) alertM("기업을 먼저 설립하세요!");
+      else if( currentChainSizes[hotelID] > 10 ) alertM("안정된 기업은 합병될 수 없습니다!");
+      else {
+        var candidateList = new Array();
+        for( var i = 0; i < hotelNames.length; i++ )
+          if( i != hotelID && currentChainSizes[i] >= 2 && currentChainSizes[i] >= currentChainSizes[hotelID] )
+            candidateList.push( i );
+
+        if( candidateList.length == 0 ) alertM("합병할 기업이 없습니다!");
+        else {
+          var selectionWindow = document.getElementById("selection");
+          selectionWindow.style.display = "inline";
+          var candidates = selectionWindow.querySelector("#candidates");
+          candidates.innerHTML = "";
+
+          for( var i = 0; i < candidateList.length; i++ )
+            candidates.innerHTML += "<img style='max-width:" + (95/candidateList.length) + "%;max-height:30%' src='" + candidateList[i] + ".png' onclick='mergeTo(" + candidateList[i] + ", " + hotelID + ")'/> ";
+
+          selectionWindow.style.top = (document.documentElement.clientHeight - selectionWindow.offsetHeight)/2*0.8;
+        }
+      }
+    }
+
+    function mergeTo( biggerHotel, smallerHotel )
+    {
+      confirmM( "<span style='color:#" + hotelColors[smallerHotel] + "'>" + hotelNames[smallerHotel] + "</span> 기업을 " +
+                "<span style='color:#" + hotelColors[biggerHotel] + "'>" + hotelNames[biggerHotel] + "</span> 기업과 합병하시겠습니까?").then( result=> {
+          if( result )
+          {
+            disappear("selection");
+            sellStocks( biggerHotel, smallerHotel ).then( result=> {
+              disappear('stockSellWindow');
+              currentChainSizes[biggerHotel] += currentChainSizes[smallerHotel] + 1;
+              currentChainSizes[smallerHotel] = 1;
+              alertM( "<span style='color:#" + hotelColors[smallerHotel] + "'>" + hotelNames[smallerHotel] + "</span> 기업이 " +
+                      "<span style='color:#" + hotelColors[biggerHotel] + "'>" + hotelNames[biggerHotel] + "</span> 기업로 합병되었습니다!" );
+              updateStatus(biggerHotel);
+              updateStatus(smallerHotel);
+            });
+          }
+          disappear("confirmWindow");
+      });
+    }
+
+    function disappear( windowID )
+    {
+      document.getElementById( windowID ).style.display = "none";
+    }
+
+    let wakeLock = null;
+    async function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+            // 전체화면 시작
+            if (document.documentElement.requestFullscreen) {
+                document.documentElement.requestFullscreen();
+            } else if (document.documentElement.mozRequestFullScreen) { // Firefox
+                document.documentElement.mozRequestFullScreen();
+            } else if (document.documentElement.webkitRequestFullscreen) { // Chrome, Safari
+                document.documentElement.webkitRequestFullscreen();
+            } else if (document.documentElement.msRequestFullscreen) { // IE/Edge
+                document.documentElement.msRequestFullscreen();
+            }
+
+            try {
+              wakeLock = await navigator.wakeLock.request('screen');
+            } catch (err) {
+              console.error(err);
+            }
+
+        } else {
+            // 전체화면 종료
+            if (document.exitFullscreen) {
+                document.exitFullscreen();
+            } else if (document.mozCancelFullScreen) { // Firefox
+                document.mozCancelFullScreen();
+            } else if (document.webkitExitFullscreen) { // Chrome, Safari
+                document.webkitExitFullscreen();
+            } else if (document.msExitFullscreen) { // IE/Edge
+                document.msExitFullscreen();
+            }
+
+            if (wakeLock) {
+              await wakeLock.release();
+              wakeLock = null;
+            }
+        }
+    }
+
+    // object declaration
+    function buyableCandidate( hotelID, currentValue, remainStock )
+    {
+      this.hotelID = hotelID;
+      this.currentValue = currentValue;
+      this.remainStock = remainStock;
+      this.splitOne = function()
+      {
+        if( this.remainStock == 0 ) return null;
+        this.remainStock--;
+        return new buyableCandidate( this.hotelID, this.currentValue, 1 );
+      }
+
+      this.merge = function( target )
+      {
+        if( target.hotelID == this.hotelID )
+          this.remainStock++;
+      }
+
+      this.toString = function() {
+        return "$" + this.currentValue + " <img style='max-height:3vh' src='" + this.hotelID + ".png'/>";
+      }
+
+      this.getRemainString = function() {
+        return " " + this.remainStock + "개";
+      }
+    }
+
+    function buyStock()
+    {
+      buyableCandidateList = new Array();
+      var stockCounts = document.getElementsByName("remainStock");
+      for( var i = 0; i < hotelNames.length; i++ )
+        if( currentChainSizes[i] >= 2 && parseInt( stockCounts[i].innerText ) > 0 )
+          buyableCandidateList.push( new buyableCandidate( i, getCurrentStockValue(i)[0], stockCounts[i].innerText-0 )  );
+
+      if( buyableCandidateList.length < 1 )
+      {
+        alertM("구입할 수 있는 주식이 없습니다!");
+        return;
+      }
+
+      wishList = new Array();
+      displayBuyableList();
+    }
+
+    function displayBuyableList()
+    {
+      var contextStr = "<table style='width:100%;height:100%'>";
+      for( var i = 0; i < hotelNames.length; i++ )
+      {
+        contextStr += "<tr>";
+
+        if( i < buyableCandidateList.length )
+        {
+          contextStr += "<td id='candidate" + i +"' onclick='addWishList(" + i + ")' style='width:60%'>"
+                      + buyableCandidateList[i].toString() + buyableCandidateList[i].getRemainString()
+                      + "</td>";
+        } else
+          contextStr += "<td>&nbsp;</td>";
+
+        if( i == 0 ) contextStr += "<td rowspan='" + hotelNames.length + "' id='wishList'>🧺장바구니</td>";
+
+        contextStr += "</tr>";
+      }
+
+      contextStr += "</table>";
+
+      confirmM(contextStr).then( result=> {
+          if( result )
+          {
+            var stockCounts = document.getElementsByName("remainStock");
+            for( var i = 0; i < wishList.length; i++ )
+              stockCounts[ wishList[i].hotelID ].innerText = stockCounts[ wishList[i].hotelID ].innerText - 1;
+
+            alertM( "주식을 구입하였습니다.");
+          }
+          disappear("confirmWindow");
+      });;
+    }
+
+    function addWishList( candidateID )
+    {
+      if( wishList.length < 3 )
+      {
+        var newCandidate = buyableCandidateList[candidateID].splitOne();
+        if( newCandidate == null ) return;
+
+        wishList.push( newCandidate );
+        displayBuyableList();
+        refreshWishList();
+      }
+    }
+
+    function refreshWishList()
+    {
+      var wishListElem = document.getElementById("wishList");
+      var total = 0;
+      wishListElem.innerHTML = "🧺장바구니<br/><br/>";
+      for( var i = 0; i < wishList.length; i++ )
+      {
+        wishListElem.innerHTML += "<table style='width:100%'><tr><td id='candidatee" + i +"' onclick='delWishList(" + i + ")'>"
+                                + wishList[i].toString()
+                                + "</td></tr></table>";
+        total += wishList[i].currentValue;
+      }
+      wishListElem.innerHTML += "<br/>합계: $" + total;
+    }
+
+    function delWishList( wishListID )
+    {
+      var currentBuyableCandidate = wishList[wishListID];
+      for( var i = 0; i < buyableCandidateList.length; i++ )
+        buyableCandidateList[i].merge( currentBuyableCandidate );
+
+      displayBuyableList();
+      wishList.splice( wishListID, 1 );
+      refreshWishList();
+    }
+
+    function sellStocks( motherID, sonID )
+    {
+      // document.getElementsByName("remainStock")[1].innerText = 10; // for DEBUG - delete it to return to nomal
+      var stockSellWindow = document.getElementById("stockSellWindow");
+      stockSellWindow.style.display = "inline";
+      stockSellWindow.querySelector("#mother").innerHTML = "<img style='max-width:14vw;max-height:6vh' src='" + motherID + ".png'/>";
+      stockSellWindow.querySelector("#mother2").innerHTML = "<img style='max-width:14vw;max-height:6vh' src='" + motherID + ".png'/>";
+      stockSellWindow.querySelector("#son").innerHTML = "<img style='max-width:14vw;max-height:6vh' src='" + sonID + ".png'/>";
+      stockSellWindow.querySelector("#son1").innerHTML = "<img style='max-width:14vw;max-height:6vh' src='" + sonID + ".png'/>";
+      stockSellWindow.querySelector("#son2").innerHTML = "<img style='max-width:14vw;max-height:6vh' src='" + sonID + ".png'/>";
+      stockSellWindow.querySelector("#son3").innerHTML = "<img style='max-width:14vw;max-height:6vh' src='" + sonID + ".png'/>";
+
+      var motherRemain = stockSellWindow.querySelector("#motherRemain");
+      var sonRemain = stockSellWindow.querySelector("#sonRemain");
+      var stockCounts = document.getElementsByName("remainStock");
+      motherRemain.innerText = stockCounts[motherID].innerText;
+      sonRemain.innerText = stockCounts[sonID].innerText;
+
+      var stockExchange = stockSellWindow.querySelector("#stockExchange");
+      var stockExchangeFrom = stockSellWindow.querySelector("#stockExchangeFrom");
+      var stockExchangeTo = stockSellWindow.querySelector("#stockExchangeTo");
+      var stockSell = stockSellWindow.querySelector("#stockSell");
+
+      stockExchange.value = 0;
+      stockExchange.max = Math.min( parseInt(motherRemain.innerText)*2, 25-parseInt(sonRemain.innerText) );
+
+      var stockValues = getCurrentStockValue( sonID );
+      var bonusStr = "<span style='font-size:xx-large'>💰 $" + stockValues[1] + ", $" + stockValues[2];
+      if(stockValues[3] > 0 ) bonusStr += ", $" + stockValues[3];
+      bonusStr += "</span>";
+      stockSellWindow.querySelector("#bonusInfo").innerHTML = bonusStr;
+
+      stockSell.value = 0;
+      stockSell.max = 25-parseInt(sonRemain.innerText);
+      stockSellWindow.querySelector("#stockSellValue").innerText = stockValues[0];
+
+      stockSellWindow.style.top = (document.documentElement.clientHeight - stockSellWindow.offsetHeight)/2*0.4;
+
+      return new Promise( (resolve, reject) => {
+          document.getElementById("sellConfirmBtn").onclick = function() {resolve(true)}
+      } );
+    }
+
+    function stockExchageSellPreview( caller )
+    {
+      var stockSellWindow = document.getElementById("stockSellWindow");
+      var motherRemain = stockSellWindow.querySelector("#motherRemain");
+      var sonRemain = stockSellWindow.querySelector("#sonRemain");
+      var stockCounts = document.getElementsByName("remainStock");
+      var motherID = stockSellWindow.querySelector("#mother").firstChild.src;
+      motherID = motherID.substr(motherID.indexOf(".png")-1,1);
+      var sonID = stockSellWindow.querySelector("#son").firstChild.src;
+      sonID = sonID.substr(sonID.indexOf(".png")-1,1);
+      var stockExchange = document.getElementById("stockExchange");
+      var stockSell = document.getElementById("stockSell");
+      motherRemain.innerText = stockCounts[motherID].innerText;
+      sonRemain.innerText = stockCounts[sonID].innerText;
+
+      if( caller == stockExchange )
+      {
+        var stockExchangeFrom = stockSellWindow.querySelector("#stockExchangeFrom");
+        var stockExchangeTo = stockSellWindow.querySelector("#stockExchangeTo");
+        stockExchangeFrom.innerText = caller.value;
+        stockExchangeTo.innerText = caller.value / 2;
+        stockSell.max = 25 - parseInt(sonRemain.innerText) - caller.value;
+      }
+      else
+      {
+        var stockSellCount = stockSellWindow.querySelector("#stockSellCount");
+        var stockSellResult = stockSellWindow.querySelector("#stockSellResult");
+        var stockSellValue = stockSellWindow.querySelector("#stockSellValue");
+        stockSellCount.innerText = caller.value;
+        stockSellResult.innerText = parseInt(stockSellValue.innerText) * parseInt(caller.value);
+        stockExchange.max = Math.min( parseInt(motherRemain.innerText)*2, 25-parseInt(sonRemain.innerText)-caller.value );
+      }
+
+      motherRemain.innerText = parseInt(stockCounts[motherID].innerText) - parseInt(stockExchange.value)/2;
+      sonRemain.innerText = parseInt(stockCounts[sonID].innerText) + parseInt( stockExchange.value ) + parseInt( stockSell.value );
+    }
+
+    function stockExchangeSellConfirm()
+    {
+      var motherRemain = stockSellWindow.querySelector("#motherRemain");
+      var sonRemain = stockSellWindow.querySelector("#sonRemain");
+      var stockCounts = document.getElementsByName("remainStock");
+      var motherID = stockSellWindow.querySelector("#mother").firstChild.src;
+      motherID = motherID.substr(motherID.indexOf(".png")-1,1);
+      var sonID = stockSellWindow.querySelector("#son").firstChild.src;
+      sonID = sonID.substr(sonID.indexOf(".png")-1,1);
+      var stockExchange = document.getElementById("stockExchange");
+      var stockSell = document.getElementById("stockSell");
+
+      stockCounts[motherID].innerText = motherRemain.innerText;
+      stockCounts[sonID].innerText = sonRemain.innerText;
+
+      stockExchange.value = 0;
+      stockSell.value = 0;
+      stockExchange.max = Math.min( parseInt(motherRemain.innerText)*2, 25-parseInt(sonRemain.innerText) );
+      stockSell.max = 25 - parseInt(sonRemain.innerText);
+
+      stockExchageSellPreview( stockExchange );
+      stockExchageSellPreview( stockSell );
+
+      alertM("주식 처분이 완료되었습니다.");
+    }
+  </script>
+</head>
+<body onload="init()" background="bg.jpg" onbeforeunload="return false;" style="background-color:#cce2e1;background-size: 100% auto;background-repeat: no-repeat;margin:1">
+  <div id="selection" class="modalWindow" style="display:none">
+    <table style="width:100%;height:100%;background-color:white">
+      <tr style="height:10%"><th>합병할 기업을 선택하세요</th></tr>
+      <tr><td><div id="candidates"></div></td></tr>
+      <tr style="height:10%"><td><button style="width:30%;height:80%" onclick="disappear('selection')">취소</button></td></tr>
+    </table>
+  </div>
+  <div id="confirmWindow" class="modalWindow" style="display:none">
+    <table style="width:100%;height:100%;background-color:white">
+      <tr><th><div id="confirmText"></div></th></tr>
+      <tr style="height:15%">
+        <td>
+          <button style="width:30%;height:80%" id="confirmBtn">확인</button> &nbsp;
+          <button style="width:30%;height:80%" id="cancelBtn">취소</button>
+        </td>
+      </tr>
+    </table>
+  </div>
+  <div id="stockSellWindow" class="modalWindow" style="display:none">
+    <table style="width:100%;height:100%;background-color:white">
+      <tr><th>주식 처분</th></tr>
+      <tr><td><div id="stockSellText" style="text-align:left">
+        모기업: <span id="mother"></span> &nbsp; &nbsp; 남은 주식: <span id="motherRemain"></span>개<br/>
+        합병될 기업: <span id="son"></span> &nbsp; &nbsp; 남은 주식: <span id="sonRemain"></span>개</div>
+      </td></tr>
+      <tr><td><span id="son1"></span> 주주 보너스<div id="bonusInfo"></div></td></tr>
+      <tr><td style="text-align:center">
+        주식 2:1 교환
+        <br/>
+        <button class="smallButton" onclick="this.nextSibling.value = this.nextSibling.value-2;stockExchageSellPreview(this.nextSibling)">-</button><input id="stockExchange" ondrag="stockExchageSellPreview(this)" onchange="stockExchageSellPreview(this)" type="range" min="0" max="25" step="2" style="width:75%"/><button class="smallButton" onclick="this.previousSibling.value = this.previousSibling.value-0+2;stockExchageSellPreview(this.previousSibling)">+</button><br/>
+        <span id="son2"></span> <span id="stockExchangeFrom">0</span>개를 <span id="mother2"></span> <span id="stockExchangeTo">0</span>개로 교환
+      </div></td></tr>
+      <tr><td style="text-align:center">
+        팔기
+        <br/>
+        <button class="smallButton" onclick="this.nextSibling.value = this.nextSibling.value-1;stockExchageSellPreview(this.nextSibling)">-</button><input id="stockSell" ondrag="stockExchageSellPreview(this)" onchange="stockExchageSellPreview(this)" type="range" min="0" max="25" style="width:75%"/><button class="smallButton" onclick="this.previousSibling.value = this.previousSibling.value-0+1;stockExchageSellPreview(this.previousSibling)">+</button><br/>
+        <span id="son3"></span> <span id="stockSellCount">0</span>개 X $<span id="stockSellValue"></span> = $<span id="stockSellResult">0</span>
+      </td></tr>
+      <tr style="height:15%">
+        <td>
+          <button style="width:30%;height:80%" onclick="stockExchangeSellConfirm()">정산</button>
+          <button style="width:30%;height:80%" id="sellConfirmBtn" onclick="">완료</button>
+        </td>
+      </tr>
+    </table>
+  </div>
+  <div id="alertWindow" class="modalWindow" style="display:none">
+    <table style="width:100%;height:100%;background-color:white">
+      <tr><th><div id="alertText"></div></th></tr>
+    </table>
+  </div>
+  <div style="position:absolute;top:1%;left:94%;font-size:large" onclick="document.getElementById('aboutWindow').style.display='inline'">
+    [?]
+  </div>
+  <div id="aboutWindow" class="modalWindow" style="display:none">
+    <table style="width:100%;height:100%;background-color:white">
+      <tr><td style="font-size:large;text-align:left;">
+        <pre style="white-space:pre-wrap;word-warp:break-word;overflow-y:auto;max-height:50vh">🧩 앱 소개
+이 앱은 보드게임 "어콰이어(Acquire)" 실물 플레이 시 체인 크기, 주식 가격, 주주 보너스를 빠르게 확인하기 위한 계산 보조용 도구입니다.
+
+⚙️ 기능
+✔ 체인별 크기, 주식 가격 및 보너스 자동 계산
+✔ 주식 구입시 지불 금액 및 잔여 주식 자동 계산
+✔ 11칸 이상의 안정된 체인 자동 표시
+✔ 합병 시 주주 보너스 표시 및 주식 처분 기능
+
+📖 사용 방법
+제목을 누르면 전체화면+화면꺼짐방지로 표시됩니다.
+게임판에 타일을 놓을 때 특정 체인의 크기가 늘어난다면 "+" 버튼을 누릅니다.
+(최초 체인 설립시 지급되는 보너스 주식은 자동 반영됩니다)
+해당 체인의 크기 및 주식 가격, 주주 보너스는 화면에 표시되는 가격/보너스를 참고합니다.
+합병 발생 시 해당 체인의 이름을 클릭하고 합병 될 체인을 선택합니다.
+이후 잔여 주식을 정산합니다.
+
+<strong>📚 저작권 안내 (중요)</strong>
+이 도구는 보드게임 "Acquire"의 팬이 <strong>"비상업적"</strong>으로 제작한 비공식 보조 도구입니다.
+게임의 원작 권리는 해당 권리자(예: Hasbro, Avalon Hill 등)에게 있습니다.
+게임 규칙은 코리아보드게임즈 2023년판 공식 룰북에 기반하였습니다.
+
+👤 제작자 & 링크
+개발: 애기오리 with 황금옥수수
+GitHub: <a href="https://github.com/babyduck519-ko/acquire" target="_blank">https://github.com/babyduck519-ko/acquire</a>
+문의/피드백: <a href="mailto:babyduck519@gmail.com">babyduck519@gmail.com</a>
+      </pre>
+      </td></tr>
+      <tr style="height:10%"><td><button style="height:80%" onclick="document.getElementById('aboutWindow').style.display='none'"> &nbsp; &nbsp; 확 &nbsp; &nbsp; 인 &nbsp; &nbsp; </button></td></tr>
+    </table>
+  </div>
+  <table style="width:100%;height:100%">
+    <tr style="height:4%" onclick="toggleFullscreen()"><th colspan="2">어콰이어 기업/주식 현황판</th></tr>
+    <tr style="height:24%">
+      <td width="50%"><div name="hotelStatus"></div></td>
+      <td width="50%"><div name="hotelStatus"></div></td>
+    </tr>
+    <tr style="height:24%">
+      <td width="50%"><div name="hotelStatus"></div></td>
+      <td width="50%"><div name="hotelStatus"></div></td>
+    </tr>
+    <tr style="height:24%">
+      <td width="50%"><div name="hotelStatus"></div></td>
+      <td width="50%"><div name="hotelStatus"></div></td>
+    </tr>
+    <tr style="height:24%">
+      <td width="50%"><div name="hotelStatus"></div></td>
+      <td width="50%">
+        <button style="width:90%;height:50%" onclick="buyStock()">주식 구입</button><div style="height:10%">&nbsp;</div>
+        <button style="width:70%;height:25%;font-size:large" id="isClassic" onclick="toggleMode()"></button>
+      </td>
+    </tr>
+    </table>
+  </body>
+</html>
